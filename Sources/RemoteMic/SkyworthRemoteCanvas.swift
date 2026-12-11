@@ -69,12 +69,60 @@ enum SkyworthCanvasLayout {
     }
 }
 
+extension SkyworthButtonCategory {
+    var color: Color {
+        switch self {
+        case .all: return .primary
+        case .voice: return .blue
+        case .window: return .purple
+        case .sendAndMode: return .green
+        case .editAndCancel: return .orange
+        }
+    }
+}
+
+private enum SkyworthAppPicker {
+    static func runningApps(excluding excludedBundleIDs: Set<String> = []) -> [(bundleIdentifier: String, displayName: String)] {
+        let selfBundle = Bundle.main.bundleIdentifier
+        return NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular }
+            .compactMap { app -> (String, String)? in
+                guard let id = app.bundleIdentifier,
+                      id != selfBundle,
+                      !excludedBundleIDs.contains(id),
+                      let name = app.localizedName, !name.isEmpty
+                else { return nil }
+                return (id, name)
+            }
+            .sorted { $0.1.localizedCaseInsensitiveCompare($1.1) == .orderedAscending }
+    }
+
+    static func pickApplication() -> (bundleIdentifier: String, displayName: String)? {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.application]
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        guard panel.runModal() == .OK,
+              let url = panel.url,
+              let bundle = Bundle(url: url),
+              let bundleID = bundle.bundleIdentifier
+        else { return nil }
+        let name = (bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
+            ?? (bundle.object(forInfoDictionaryKey: "CFBundleName") as? String)
+            ?? url.deletingPathExtension().lastPathComponent
+        return (bundleID, name)
+    }
+}
+
 struct SkyworthButtonsMappingView: View {
     @EnvironmentObject private var localization: LocalizationStore
     @ObservedObject var model: BridgeAppModel
     let onOpenVoiceConnection: () -> Void
 
     @State private var selectedAppBundleID: String? = nil // nil = Global profile
+    @State private var selectedCategory: SkyworthButtonCategory = .all
     @State private var selectedButton: SkyworthButton?
     @State private var hoveredButton: SkyworthButton?
 
@@ -86,6 +134,7 @@ struct SkyworthButtonsMappingView: View {
         VStack(alignment: .leading, spacing: 12) {
             headerBar
             profileSwitcherBar
+            categoryFilterBar
             canvasCard
         }
     }
@@ -130,6 +179,11 @@ struct SkyworthButtonsMappingView: View {
 
                 Button(localization.text("button_mapping.skyworth.open_voice")) {
                     onOpenVoiceConnection()
+                }
+                .compatibilityButtonStyle(.standard)
+
+                Button(localization.text("skyworth.mapping.apply_vibe_preset")) {
+                    model.applySkyworthVibeCodingPreset()
                 }
                 .compatibilityButtonStyle(.standard)
 
@@ -260,20 +314,43 @@ struct SkyworthButtonsMappingView: View {
         )
     }
 
-    private func runningAppCandidates() -> [(bundleIdentifier: String, displayName: String)] {
-        let existing = Set(model.skyworthMappingConfig.appProfiles.map(\.bundleIdentifier))
-        let selfBundle = Bundle.main.bundleIdentifier
-        return NSWorkspace.shared.runningApplications
-            .filter { $0.activationPolicy == .regular }
-            .compactMap { app -> (String, String)? in
-                guard let id = app.bundleIdentifier,
-                      id != selfBundle,
-                      !existing.contains(id),
-                      let name = app.localizedName, !name.isEmpty
-                else { return nil }
-                return (id, name)
+    private var categoryFilterBar: some View {
+        HStack(spacing: 8) {
+            ForEach(SkyworthButtonCategory.allCases) { category in
+                let isSelected = selectedCategory == category
+                Button {
+                    selectedCategory = category
+                } label: {
+                    HStack(spacing: 5) {
+                        if category != .all {
+                            Circle()
+                                .fill(category.color)
+                                .frame(width: 7, height: 7)
+                        }
+                        Text(localization.text(category.titleKey))
+                            .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(
+                        Capsule()
+                            .fill(isSelected ? category.color.opacity(0.16) : Color.primary.opacity(0.05))
+                    )
+                    .overlay(
+                        Capsule()
+                            .stroke(isSelected ? category.color : Color.primary.opacity(0.08), lineWidth: isSelected ? 1.2 : 0.8)
+                    )
+                    .foregroundStyle(isSelected ? (category == .all ? .primary : category.color) : .secondary)
+                }
+                .buttonStyle(.plain)
             }
-            .sorted { $0.1.localizedCaseInsensitiveCompare($1.1) == .orderedAscending }
+            Spacer()
+        }
+        .padding(.horizontal, 4)
+    }
+
+    private func runningAppCandidates() -> [(bundleIdentifier: String, displayName: String)] {
+        SkyworthAppPicker.runningApps(excluding: Set(model.skyworthMappingConfig.appProfiles.map(\.bundleIdentifier)))
     }
 
     private func appIcon(for bundleIdentifier: String) -> NSImage? {
@@ -284,22 +361,9 @@ struct SkyworthButtonsMappingView: View {
     }
 
     private func pickApplicationPanel() {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = false
-        panel.allowedContentTypes = [.application]
-        panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        guard panel.runModal() == .OK,
-              let url = panel.url,
-              let bundle = Bundle(url: url),
-              let bundleID = bundle.bundleIdentifier
-        else { return }
-        let name = (bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
-            ?? (bundle.object(forInfoDictionaryKey: "CFBundleName") as? String)
-            ?? url.deletingPathExtension().lastPathComponent
-        model.addSkyworthAppProfile(bundleIdentifier: bundleID, displayName: name)
-        selectedAppBundleID = bundleID
+        guard let picked = SkyworthAppPicker.pickApplication() else { return }
+        model.addSkyworthAppProfile(bundleIdentifier: picked.bundleIdentifier, displayName: picked.displayName)
+        selectedAppBundleID = picked.bundleIdentifier
     }
 
     private var canvasCard: some View {
@@ -335,6 +399,7 @@ struct SkyworthButtonsMappingView: View {
 
                     voiceStatusCard
                         .frame(width: cardW)
+                        .opacity(selectedCategory == .all || selectedCategory == .voice ? 1.0 : 0.28)
                         .position(
                             x: width - cardW / 2,
                             y: SkyworthCanvasLayout.canvasHeight * SkyworthCanvasLayout.voiceTargetY
@@ -345,6 +410,8 @@ struct SkyworthButtonsMappingView: View {
                         let isLast = model.lastSkyworthButton == placement.button
                         let isSelected = selectedButton == placement.button
                         let isHovered = hoveredButton == placement.button
+                        let category = SkyworthButtonCategory.category(for: placement.button)
+                        let isDimmed = selectedCategory != .all && selectedCategory != category
                         let gestures = model.skyworthGestures(for: placement.button, appBundleID: selectedAppBundleID)
                         let isInherited = selectedAppBundleID.map {
                             !model.skyworthMappingConfig.hasOverride(for: placement.button, inApp: $0)
@@ -352,6 +419,7 @@ struct SkyworthButtonsMappingView: View {
 
                         SkyworthMappingRowCard(
                             button: placement.button,
+                            category: category,
                             gestures: gestures,
                             isInherited: isInherited,
                             isPressed: isPressed,
@@ -366,6 +434,7 @@ struct SkyworthButtonsMappingView: View {
                             }
                         )
                         .frame(width: cardW)
+                        .opacity(isDimmed ? 0.28 : 1.0)
                         .position(
                             x: placement.side == .left ? cardW / 2 : width - cardW / 2,
                             y: SkyworthCanvasLayout.canvasHeight * placement.targetY
@@ -426,13 +495,16 @@ struct SkyworthButtonsMappingView: View {
                 canvasWidth: canvasWidth,
                 cardWidth: cardWidth
             )
+            let voiceMatched = selectedCategory == .all || selectedCategory == .voice
             drawCurve(
                 in: &context,
                 from: voiceStart,
                 to: voiceEnd,
                 side: .right,
                 highlighted: voiceActive,
-                accent: voiceActive ? .orange : .secondary.opacity(0.45)
+                accent: voiceActive
+                    ? .orange
+                    : SkyworthButtonCategory.voice.color.opacity(voiceMatched ? 0.72 : 0.16)
             )
 
             for placement in SkyworthCanvasLayout.placements {
@@ -446,16 +518,21 @@ struct SkyworthButtonsMappingView: View {
                     canvasWidth: canvasWidth,
                     cardWidth: cardWidth
                 )
+                let category = SkyworthButtonCategory.category(for: placement.button)
+                let categoryMatched = selectedCategory == .all || selectedCategory == category
                 let highlighted = model.activeSkyworthButtons.contains(placement.button)
                     || selectedButton == placement.button
                     || hoveredButton == placement.button
+                let accent = highlighted
+                    ? category.color
+                    : category.color.opacity(categoryMatched ? 0.55 : 0.14)
                 drawCurve(
                     in: &context,
                     from: start,
                     to: end,
                     side: placement.side,
                     highlighted: highlighted,
-                    accent: highlighted ? .accentColor : .secondary.opacity(0.32)
+                    accent: accent
                 )
             }
         }
@@ -486,10 +563,13 @@ struct SkyworthButtonsMappingView: View {
 
     private var voiceStatusCard: some View {
         HStack(spacing: 8) {
+            Circle()
+                .fill(SkyworthButtonCategory.voice.color)
+                .frame(width: 7, height: 7)
             Image(systemName: voiceActive ? "mic.fill" : "mic")
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(voiceActive ? Color.orange : Color.accentColor)
-                .frame(width: 20)
+                .foregroundStyle(voiceActive ? Color.orange : SkyworthButtonCategory.voice.color)
+                .frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
                 Text(localization.text("skyworth.voice_card.title"))
                     .font(.system(size: 12, weight: .semibold))
@@ -522,6 +602,7 @@ struct SkyworthButtonsMappingView: View {
 private struct SkyworthMappingRowCard: View {
     @EnvironmentObject private var localization: LocalizationStore
     let button: SkyworthButton
+    let category: SkyworthButtonCategory
     let gestures: SkyworthButtonGestures
     let isInherited: Bool
     let isPressed: Bool
@@ -538,10 +619,14 @@ private struct SkyworthMappingRowCard: View {
     var body: some View {
         Button(action: onTap) {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 7) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(category.color)
+                        .frame(width: 6.5, height: 6.5)
+
                     Image(systemName: button.symbolName)
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(isEmphasized ? Color.accentColor : .secondary)
+                        .foregroundStyle(isEmphasized ? category.color : .secondary)
                         .frame(width: 16)
 
                     Text(button.displayName(using: localization))
@@ -1007,6 +1092,56 @@ private struct SkyworthButtonBindingEditor: View {
                     )
                 }
                 .buttonStyle(.plain)
+            }
+
+            // Direct app launch binding
+            VStack(alignment: .leading, spacing: 6) {
+                Text(localization.text("skyworth.editor.open_app"))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Menu {
+                    let apps = SkyworthAppPicker.runningApps()
+                    if !apps.isEmpty {
+                        Section(localization.text("skyworth.profile.running_apps")) {
+                            ForEach(apps, id: \.bundleIdentifier) { app in
+                                Button(app.displayName) {
+                                    stopRecording()
+                                    onSelect(.openApp(bundleIdentifier: app.bundleIdentifier, displayName: app.displayName), selectedGesture)
+                                }
+                            }
+                        }
+                        Divider()
+                    }
+                    Button(localization.text("skyworth.profile.choose_app")) {
+                        stopRecording()
+                        if let picked = SkyworthAppPicker.pickApplication() {
+                            onSelect(.openApp(bundleIdentifier: picked.bundleIdentifier, displayName: picked.displayName), selectedGesture)
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "app.badge")
+                            .foregroundStyle(Color.purple)
+                        if case .openApp(_, let appName) = activeBinding {
+                            Text("\(localization.text("skyworth.binding.open_app_prefix"))\(appName)")
+                        } else {
+                            Text(localization.text("skyworth.editor.choose_open_app"))
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                    .padding(.horizontal, 10)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(Color.purple.opacity(0.1))
+                    )
+                }
+                .menuStyle(.borderlessButton)
             }
 
             Divider()

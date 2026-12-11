@@ -895,6 +895,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         SkyworthButtonMappingStore.saveConfiguration(skyworthMappingConfig)
     }
 
+    func applySkyworthVibeCodingPreset() {
+        skyworthMappingConfig.global = SkyworthButtonMappingStore.defaultGlobalRawMappings
+        SkyworthButtonMappingStore.saveConfiguration(skyworthMappingConfig)
+    }
+
     private func startObservingFrontmostAppForSkyworthIfNeeded() {
         guard skyworthWorkspaceObserver == nil else { return }
         frontmostAppBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
@@ -922,9 +927,16 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             for: button,
             frontmostBundleID: frontmostAppBundleID
         )
-        guard let binding = gestures.binding(for: gesture),
-              let configured = binding.configuredAction
-        else { return }
+        guard let binding = gestures.binding(for: gesture) else { return }
+        if case .openApp(let bundleID, _) = binding {
+            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+                let config = NSWorkspace.OpenConfiguration()
+                config.activates = true
+                NSWorkspace.shared.openApplication(at: url, configuration: config)
+            }
+            return
+        }
+        guard let configured = binding.configuredAction else { return }
         if configured.action == .appSwitcher {
             guard KeyboardInjector.isAccessibilityTrusted else {
                 _ = KeyboardInjector.requestAccessibilityAccess()

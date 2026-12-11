@@ -216,16 +216,24 @@ struct SkyworthSBCDecoderTests {
         var config = SkyworthButtonMappingStore.loadConfiguration(from: defaults)
         #expect(config.globalGestures(for: .quickDots).singleClick == .action(.appSwitcher))
         #expect(config.globalGestures(for: .ok).longPress == .action(.commandReturn))
+        #expect(config.globalGestures(for: .home).singleClick == .customShortcut(SkyworthButtonMappingStore.shortcutDesktop1))
+        #expect(config.globalGestures(for: .home).doubleClick == .customShortcut(SkyworthButtonMappingStore.shortcutDesktop2))
+        #expect(config.globalGestures(for: .home).longPress == .openApp(bundleIdentifier: "com.google.Chrome", displayName: "Google Chrome"))
+        #expect(config.globalGestures(for: .home).hasDoubleClick)
+        #expect(config.globalGestures(for: .home).hasLongPress)
+        #expect(config.globalGestures(for: .power).singleClick == .action(.deleteBackward))
+        #expect(config.globalGestures(for: .volumeDown).singleClick == .action(.commandUndo))
 
         config.appProfiles.append(SkyworthAppProfile(bundleIdentifier: "com.tencent.xinWeChat", displayName: "WeChat"))
         config.setBinding(.action(.commandReturn), for: .ok, gesture: .singleClick, appBundleID: "com.tencent.xinWeChat")
-        config.setBinding(.action(.screenshot), for: .quickDots, gesture: .doubleClick, appBundleID: nil)
+        config.setBinding(.openApp(bundleIdentifier: "com.apple.Terminal", displayName: "Terminal"), for: .input, gesture: .doubleClick, appBundleID: nil)
         SkyworthButtonMappingStore.saveConfiguration(config, to: defaults)
 
         let reloaded = SkyworthButtonMappingStore.loadConfiguration(from: defaults)
         #expect(reloaded.resolvedGestures(for: .ok, frontmostBundleID: "com.tencent.xinWeChat").singleClick == .action(.commandReturn))
         #expect(reloaded.resolvedGestures(for: .ok, frontmostBundleID: "com.apple.Safari").singleClick == .action(.returnKey))
-        #expect(reloaded.resolvedGestures(for: .quickDots, frontmostBundleID: "com.tencent.xinWeChat").doubleClick == .action(.screenshot))
+        #expect(reloaded.resolvedGestures(for: .input, frontmostBundleID: "com.tencent.xinWeChat").doubleClick == .openApp(bundleIdentifier: "com.apple.Terminal", displayName: "Terminal"))
+        #expect(reloaded.resolvedGestures(for: .home, frontmostBundleID: "com.apple.Safari").longPress == .openApp(bundleIdentifier: "com.google.Chrome", displayName: "Google Chrome"))
     }
 
     @Test @MainActor func skyworthGestureRecognizerHandlesSingleDoubleAndLongPress() async throws {

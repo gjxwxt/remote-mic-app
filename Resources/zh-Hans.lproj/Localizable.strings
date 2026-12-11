@@ -1659,6 +1659,15 @@
 "skyworth.profile.running_apps" = "当前运行的 App";
 "skyworth.profile.choose_app" = "从应用程序选择…";
 "skyworth.profile.inherit_global" = "恢复继承全局";
+"skyworth.binding.open_app_prefix" = "直达 ";
+"skyworth.mapping.apply_vibe_preset" = "Vibe Coding 预设";
+"skyworth.editor.open_app" = "直达指定 App";
+"skyworth.editor.choose_open_app" = "选择要直达的 App";
+"skyworth.category.all" = "全部";
+"skyworth.category.voice" = "语音联动";
+"skyworth.category.window" = "切窗口";
+"skyworth.category.send_mode" = "发送与模式";
+"skyworth.category.edit_cancel" = "打断与改错";
 "connection.skyworth.disconnected" = "等待 YK-8E00 连接";
 "connection.skyworth.hold" = "按住遥控器语音键说话";
 "connection.skyworth.select_audio" = "在右侧选择 SayAll 虚拟麦克风";

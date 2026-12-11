@@ -1660,6 +1660,15 @@
 "skyworth.profile.running_apps" = "Running Apps";
 "skyworth.profile.choose_app" = "Choose Application…";
 "skyworth.profile.inherit_global" = "Inherit Global";
+"skyworth.binding.open_app_prefix" = "Open ";
+"skyworth.mapping.apply_vibe_preset" = "Vibe Coding Preset";
+"skyworth.editor.open_app" = "Open Specific App";
+"skyworth.editor.choose_open_app" = "Choose App to Open";
+"skyworth.category.all" = "All";
+"skyworth.category.voice" = "Voice";
+"skyworth.category.window" = "Windows";
+"skyworth.category.send_mode" = "Send & Mode";
+"skyworth.category.edit_cancel" = "Cancel & Edit";
 "connection.skyworth.disconnected" = "Waiting for YK-8E00";
 "connection.skyworth.hold" = "Hold the remote’s voice button to speak";
 "connection.skyworth.select_audio" = "Select the SayAll virtual microphone";

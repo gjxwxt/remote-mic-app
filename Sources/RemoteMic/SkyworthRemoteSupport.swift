@@ -145,6 +145,7 @@ enum SkyworthButtonBinding: Codable, Equatable {
     case native
     case action(ButtonAction)
     case customShortcut(CustomKeyboardShortcut)
+    case openApp(bundleIdentifier: String, displayName: String)
 
     var configuredAction: ConfiguredButtonAction? {
         switch self {
@@ -155,6 +156,8 @@ enum SkyworthButtonBinding: Codable, Equatable {
             return ConfiguredButtonAction(action: action, shortcut: nil)
         case .customShortcut(let shortcut):
             return ConfiguredButtonAction(action: .customShortcut, shortcut: shortcut)
+        case .openApp:
+            return nil
         }
     }
 
@@ -171,6 +174,39 @@ enum SkyworthButtonBinding: Codable, Equatable {
             return action.displayName(using: localization)
         case .customShortcut(let shortcut):
             return shortcut.displayName(using: localization)
+        case .openApp(_, let displayName):
+            return "\(localization.text("skyworth.binding.open_app_prefix"))\(displayName)"
+        }
+    }
+}
+
+enum SkyworthButtonCategory: String, CaseIterable, Identifiable {
+    case all
+    case voice
+    case window
+    case sendAndMode
+    case editAndCancel
+
+    var id: String { rawValue }
+
+    var titleKey: String {
+        switch self {
+        case .all: return "skyworth.category.all"
+        case .voice: return "skyworth.category.voice"
+        case .window: return "skyworth.category.window"
+        case .sendAndMode: return "skyworth.category.send_mode"
+        case .editAndCancel: return "skyworth.category.edit_cancel"
+        }
+    }
+
+    static func category(for button: SkyworthButton) -> SkyworthButtonCategory {
+        switch button {
+        case .home, .multitask, .quickDots:
+            return .window
+        case .ok, .menu, .input:
+            return .sendAndMode
+        case .power, .back, .volumeUp, .volumeDown, .up, .down, .left, .right:
+            return .editAndCancel
         }
     }
 }
@@ -191,11 +227,11 @@ struct SkyworthButtonGestures: Codable, Equatable {
     }
 
     var hasDoubleClick: Bool {
-        doubleClick?.configuredAction != nil
+        doubleClick?.isCustom == true
     }
 
     var hasLongPress: Bool {
-        longPress?.configuredAction != nil
+        longPress?.isCustom == true
     }
 
     func binding(for gesture: SkyworthGesture) -> SkyworthButtonBinding? {
@@ -306,19 +342,42 @@ enum SkyworthButtonMappingStore {
     static let v1DefaultsKey = "skyworth.yk8e00.buttonMappings.v1"
     static let v2DefaultsKey = "skyworth.yk8e00.buttonMappings.v2"
 
+    static let shortcutDesktop1 = CustomKeyboardShortcut(keyCode: 18, modifierFlags: .control, keyLabel: "1")
+    static let shortcutDesktop2 = CustomKeyboardShortcut(keyCode: 19, modifierFlags: .control, keyLabel: "2")
+    static let shortcutDeleteLine = CustomKeyboardShortcut(keyCode: 51, modifierFlags: .command, keyLabel: "⌫")
+    static let shortcutCtrlC = CustomKeyboardShortcut(keyCode: 8, modifierFlags: .control, keyLabel: "C")
+    static let shortcutShiftTab = CustomKeyboardShortcut(keyCode: 48, modifierFlags: .shift, keyLabel: "Tab")
+    static let shortcutCmdR = CustomKeyboardShortcut(keyCode: 15, modifierFlags: .command, keyLabel: "R")
+
     static let defaultGestures: [SkyworthButton: SkyworthButtonGestures] = [
-        .power: SkyworthButtonGestures(singleClick: .native),
+        .power: SkyworthButtonGestures(
+            singleClick: .action(.deleteBackward),
+            longPress: .customShortcut(shortcutDeleteLine)
+        ),
         .input: SkyworthButtonGestures(singleClick: .action(.openRemoteMic)),
         .up: SkyworthButtonGestures(singleClick: .native),
         .left: SkyworthButtonGestures(singleClick: .native),
         .ok: SkyworthButtonGestures(singleClick: .action(.returnKey), longPress: .action(.commandReturn)),
         .right: SkyworthButtonGestures(singleClick: .native),
         .down: SkyworthButtonGestures(singleClick: .native),
-        .back: SkyworthButtonGestures(singleClick: .action(.escape), longPress: .action(.deleteBackward)),
-        .home: SkyworthButtonGestures(singleClick: .native),
-        .menu: SkyworthButtonGestures(singleClick: .action(.commandUndo), longPress: .action(.commandRedo)),
-        .volumeUp: SkyworthButtonGestures(singleClick: .native),
-        .volumeDown: SkyworthButtonGestures(singleClick: .native),
+        .back: SkyworthButtonGestures(
+            singleClick: .action(.escape),
+            longPress: .customShortcut(shortcutCtrlC)
+        ),
+        .home: SkyworthButtonGestures(
+            singleClick: .customShortcut(shortcutDesktop1),
+            doubleClick: .customShortcut(shortcutDesktop2),
+            longPress: .openApp(bundleIdentifier: "com.google.Chrome", displayName: "Google Chrome")
+        ),
+        .menu: SkyworthButtonGestures(
+            singleClick: .customShortcut(shortcutShiftTab),
+            longPress: .action(.screenshot)
+        ),
+        .volumeUp: SkyworthButtonGestures(
+            singleClick: .customShortcut(shortcutCmdR),
+            longPress: .action(.commandRedo)
+        ),
+        .volumeDown: SkyworthButtonGestures(singleClick: .action(.commandUndo)),
         .multitask: SkyworthButtonGestures(singleClick: .action(.missionControl), longPress: .action(.showDesktop)),
         .quickDots: SkyworthButtonGestures(singleClick: .action(.appSwitcher), longPress: .action(.screenshot)),
     ]
