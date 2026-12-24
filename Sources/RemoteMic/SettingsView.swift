@@ -2008,7 +2008,12 @@ struct SettingsView: View {
             // 先说清楚当前用哪个麦克风，再谈备用麦克风，避免把「所选麦克风」误读成当前输入。
             HStack(spacing: 6) {
                 Text("audio.mac_microphone.current")
-                Text("audio.mac_microphone.current.remote")
+                if settings.automaticMacMicrophoneFallback,
+                   model.macMicrophoneEnabled, let input = model.macMicrophoneSelectedDevice {
+                    Text(input.name)
+                } else {
+                    Text("audio.mac_microphone.current.remote")
+                }
             }
             .font(.system(size: 12))
             .foregroundStyle(.secondary)
@@ -2017,28 +2022,26 @@ struct SettingsView: View {
                 Group {
                     Picker("audio.mac_microphone.input", selection: Binding(
                         get: {
-                            model.macMicrophoneDevices.contains { $0.uid == settings.macMicrophoneInputUID }
-                                ? settings.macMicrophoneInputUID
-                                : (model.macMicrophoneDevices.first?.uid ?? "")
+                            model.macMicrophoneSelectedDevice?.uid ?? ""
                         },
                         set: { model.selectMacMicrophoneInput($0) }
                     )) {
-                        if model.macMicrophoneDevices.isEmpty {
+                        if !model.macMicrophoneSelectedDeviceIsReady {
                             Text("audio.mac_microphone.none").tag("")
-                        } else {
-                            ForEach(model.macMicrophoneDevices, id: \.uid) { device in
-                                Text(device.name).tag(device.uid)
-                            }
+                        }
+                        ForEach(model.macMicrophoneDevices, id: \.uid) { device in
+                            Text(device.name).tag(device.uid)
                         }
                     }
                     .labelsHidden()
-                    .disabled(model.macMicrophoneDevices.isEmpty || model.macMicrophoneEnabled)
+                    .disabled(model.macMicrophoneDevices.isEmpty || model.macMicrophoneState.isActive ||
+                              (model.macMicrophoneEnabled && !settings.automaticMacMicrophoneFallback))
                 }
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(minWidth: 50, maxWidth: .infinity, alignment: .leading)
                 .layoutPriority(-1)
-                .help(model.macMicrophoneDevices.first(where: { $0.uid == settings.macMicrophoneInputUID })?.name ?? "")
+                .help(model.macMicrophoneSelectedDevice?.name ?? "")
                 HStack(spacing: 5) {
                     Circle()
                         .fill(model.macMicrophoneState == .recording ? Color.green : Color.secondary)
@@ -2050,7 +2053,7 @@ struct SettingsView: View {
                         .foregroundStyle(model.macMicrophoneState == .recording ? Color.green : Color.secondary)
                 }
                 .fixedSize()
-                if model.macMicrophoneSelectedDeviceIsReady {
+                if model.macMicrophoneSelectedDeviceIsReady && !settings.automaticMacMicrophoneFallback {
                     Button {
                         endMacMicrophoneShortcutCapture()
                         model.toggleMacMicrophone(from: .connectionPage)
@@ -2083,7 +2086,13 @@ struct SettingsView: View {
                     .fixedSize()
                 }
             }
-            Text("audio.mac_microphone.fallback_help")
+            Toggle("audio.mac_microphone.automatic_fallback", isOn: Binding(
+                get: { settings.automaticMacMicrophoneFallback },
+                set: { model.setAutomaticMacMicrophoneFallback($0) }
+            ))
+            .disabled(model.macMicrophoneState.isActive)
+            Text(LocalizedStringKey(settings.automaticMacMicrophoneFallback
+                ? "audio.mac_microphone.automatic_fallback_help" : "audio.mac_microphone.fallback_help"))
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

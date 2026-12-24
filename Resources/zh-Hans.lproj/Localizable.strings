@@ -1664,6 +1664,8 @@
 "skyworth.profile.scope" = "生效范围";
 "skyworth.profile.global" = "全局默认";
 "skyworth.profile.add_app" = "添加 App";
+"skyworth.profile.browser_preset" = "应用浏览器键位";
+"skyworth.profile.browser_preset_help" = "单击左、右键滚动，返回键后退，主页键前进，菜单键刷新。已在此应用单独设置的按键保留。";
 "skyworth.profile.running_apps" = "当前运行的 App";
 "skyworth.profile.choose_app" = "从应用程序选择…";
 "skyworth.profile.inherit_global" = "恢复继承全局";

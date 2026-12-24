@@ -4,6 +4,7 @@ enum MacMicrophoneEntry: String {
     case connectionPage = "connection_page"
     case statusMenu = "status_menu"
     case shortcut
+    case automaticFallback = "automatic_fallback"
 }
 
 enum MacMicrophoneFailure: String, Error {

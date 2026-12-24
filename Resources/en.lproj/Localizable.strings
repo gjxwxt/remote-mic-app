@@ -1665,6 +1665,8 @@
 "skyworth.profile.scope" = "Profile";
 "skyworth.profile.global" = "Global Default";
 "skyworth.profile.add_app" = "Add App";
+"skyworth.profile.browser_preset" = "Apply Browser Bindings";
+"skyworth.profile.browser_preset_help" = "Single-click Left or Right to scroll, Back to go back, Home to go forward, and Menu to reload. Keeps existing bindings for this app.";
 "skyworth.profile.running_apps" = "Running Apps";
 "skyworth.profile.choose_app" = "Choose Application…";
 "skyworth.profile.inherit_global" = "Inherit Global";

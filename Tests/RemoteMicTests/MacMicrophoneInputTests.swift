@@ -12,7 +12,7 @@ struct MacMicrophoneInputTests {
         h.prepareCompletion?(nil)
         #expect(!h.events.contains("start"))
     }
-    @Test(arguments: [MacMicrophoneEntry.connectionPage, .statusMenu, .shortcut])
+    @Test(arguments: [MacMicrophoneEntry.connectionPage, .statusMenu, .shortcut, .automaticFallback])
     func allSourceEntriesArmWithoutCapture(_ entry: MacMicrophoneEntry) {
         let h = MacMicrophoneHarness()
         h.controller.toggle(from: entry)
@@ -207,40 +207,6 @@ struct MacMicrophoneInputTests {
         #expect(MacMicrophoneVoiceKeyMonitor.physicalEdge(type: .flagsChanged, event: release, mode: .function) == false)
     }
 
-    @Test(arguments: [44_100.0, 48_000.0])
-    func converterPreservesSplitBufferOrderAndEndOfStreamTail(_ sampleRate: Double) throws {
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2))
-        let frames = Int(sampleRate)
-        func buffer(from start: Int, count: Int) throws -> AVAudioPCMBuffer {
-            let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: UInt32(count)))
-            buffer.frameLength = UInt32(count)
-            for channel in 0..<2 {
-                let samples = try #require(buffer.floatChannelData?[channel])
-                for index in 0..<count {
-                    samples[index] = Float(sin(Double(start + index) * 2 * .pi * 440 / sampleRate) * 0.4)
-                }
-            }
-            return buffer
-        }
-        let whole = try #require(MacMicrophonePCMConverter(inputFormat: format))
-        var expected: [Int16] = []
-        try whole.convert(buffer(from: 0, count: frames)) { expected += $0 }
-        try whole.convert(nil) { expected += $0 }
-        let split = try #require(MacMicrophonePCMConverter(inputFormat: format))
-        var actual: [Int16] = []
-        for start in stride(from: 0, to: frames, by: 512) {
-            try split.convert(buffer(from: start, count: min(512, frames - start))) { actual += $0 }
-        }
-        try split.convert(nil) { actual += $0 }
-        let endedCount = actual.count
-        try split.convert(nil) { actual += $0 }
-        #expect(actual.count == endedCount)
-        #expect(actual.count == expected.count)
-        #expect(abs(actual.count - 16_000) <= 1)
-        #expect(zip(actual, expected).allSatisfy { abs(Int($0) - Int($1)) <= 1 })
-        #expect(actual.suffix(100).contains { abs(Int($0)) > 100 })
-    }
-
     @MainActor @Test func hotKeyIgnoresOtherIDsAndRepeatedPresses() throws {
         let shortcut = MacMicrophoneShortcut()
         var count = 0
@@ -317,19 +283,20 @@ struct MacMicrophoneInputTests {
         ) == nil)
     }
 
-    @Test func inputConfigurationChangeOnlyFailsWhenTheDeviceActuallyChanged() {
-        #expect(!MacMicrophoneConfigurationChangePolicy.shouldFail(
-            selectedDeviceID: 118,
-            currentDeviceID: 118
-        ))
-        #expect(MacMicrophoneConfigurationChangePolicy.shouldFail(
-            selectedDeviceID: 118,
-            currentDeviceID: 119
-        ))
-        #expect(!MacMicrophoneConfigurationChangePolicy.shouldFail(
-            selectedDeviceID: 118,
-            currentDeviceID: nil
-        ))
+    @Test func automaticFallbackUsesPreferredHeadsetWhenItReturns() {
+        let builtIn = AudioDeviceInfo(id: 1, uid: "built-in", name: "Internal")
+        let headset = AudioDeviceInfo(id: 2, uid: "headset", name: "Headset")
+        let other = AudioDeviceInfo(id: 3, uid: "other", name: "Other")
+        let preferred = headset.uid
+        #expect(MacMicrophoneDefaultInputPolicy.automaticFallback(
+            available: [builtIn, other], preferredUID: preferred, builtInUID: builtIn.uid
+        ) == builtIn)
+        #expect(MacMicrophoneDefaultInputPolicy.automaticFallback(
+            available: [builtIn, headset, other], preferredUID: preferred, builtInUID: builtIn.uid
+        ) == headset)
+        #expect(MacMicrophoneDefaultInputPolicy.automaticFallback(
+            available: [other], preferredUID: preferred, builtInUID: nil
+        ) == nil)
     }
 
     @Test func legacyConfigurationWithoutMacFieldsRemainsImportable() throws {
@@ -365,9 +332,10 @@ struct MacMicrophoneInputTests {
         #expect(!MobileVoiceSource.nearbyPhone.updateVoiceTrigger { false })
     }
 
-    @Test func audioCaptureSampleBufferConverts16kMonoInt16() throws {
+    @Test(arguments: [16_000.0, 48_000.0])
+    func audioCaptureAcceptsOnly16kMonoInt16(_ sampleRate: Double) throws {
         var format = AudioStreamBasicDescription(
-            mSampleRate: 16_000,
+            mSampleRate: sampleRate,
             mFormatID: kAudioFormatLinearPCM,
             mFormatFlags: kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked,
             mBytesPerPacket: 2,
@@ -425,7 +393,7 @@ struct MacMicrophoneInputTests {
             sampleBufferOut: &sampleBuffer
         ) == noErr)
         let buffer = try #require(sampleBuffer)
-        #expect(MacMicrophoneCapture.int16Samples(from: buffer) == samples)
+        #expect(MacMicrophoneCapture.int16Samples(from: buffer) == (sampleRate == 16_000 ? samples : nil))
     }
 
 }

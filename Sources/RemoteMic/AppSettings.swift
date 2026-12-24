@@ -439,6 +439,10 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    @Published var automaticMacMicrophoneFallback: Bool {
+        didSet { defaults.set(automaticMacMicrophoneFallback, forKey: "automaticMacMicrophoneFallback") }
+    }
+
     @Published var macMicrophoneInputUID: String {
         didSet { defaults.set(macMicrophoneInputUID, forKey: "macMicrophoneInputUID") }
     }
@@ -1042,6 +1046,7 @@ final class AppSettings: ObservableObject {
         selectedRemoteProfileID = nil
         outputVolumePercent = Self.initialOutputVolumePercent(defaults: defaults)
         let persistedAudioDeviceUID = defaults.string(forKey: Keys.selectedAudioDeviceUID) ?? ""
+        automaticMacMicrophoneFallback = defaults.bool(forKey: "automaticMacMicrophoneFallback")
         macMicrophoneInputUID = defaults.string(forKey: "macMicrophoneInputUID") ?? ""
         macMicrophoneShortcut = Self.decodeSetting(CustomKeyboardShortcut.self,
             forKey: "macMicrophoneShortcut", from: defaults, corrupted: &corruptedKeys)

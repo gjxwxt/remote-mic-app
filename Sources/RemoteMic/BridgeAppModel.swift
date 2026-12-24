@@ -677,6 +677,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     @Published private(set) var macMicrophoneState: MacMicrophoneSessionState = .idle
     @Published private(set) var macMicrophoneShortcutAvailable = true
     @Published private(set) var macMicrophoneEnabled = false
+    private var builtInMacMicrophoneUID: String?
+    private var activeMacMicrophoneUID: String?
+    private var rearmMacMicrophoneAfterDeviceLoss = false
     private let macMicrophoneVoiceKeyMonitor = MacMicrophoneVoiceKeyMonitor()
     private var macMicrophoneMonitoredMode: VoiceKeyMode?
     private var macMicrophoneMonitoredGesture: VoiceGestureMode?
@@ -712,6 +715,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             self.macMicrophoneState = state
             self.macMicrophoneEnabled = session.isEnabled
             if !session.isEnabled { self.macMicrophoneVoiceKeyMonitor.stop() }
+            if !state.isActive { self.activeMacMicrophoneUID = nil }
+            let readyToRearm = state == .failed(.inputUnavailable) && self.rearmMacMicrophoneAfterDeviceLoss
+            if readyToRearm { self.rearmMacMicrophoneAfterDeviceLoss = false }
+            if readyToRearm || (state == .armed && self.settings.automaticMacMicrophoneFallback && self.skyworthRemoteConnected) {
+                DispatchQueue.main.async { [weak self] in self?.reconcileAutomaticMacMicrophone() }
+            }
         }
         return session
     }()
@@ -782,6 +791,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             } else if self.skyworthUsesSelectedVirtualOutput {
                 self.resumeVirtualAudioOutputIfNeeded(reason: "skyworth_connected")
             }
+            DispatchQueue.main.async { [weak self] in self?.reconcileAutomaticMacMicrophone() }
         }
         monitor.onButtonPress = { [weak self] button in
             self?.lastSkyworthRemoteButtonPress = button
@@ -3362,7 +3372,18 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 let previousSelected = self.macMicrophoneDevices.first {
                     $0.uid == self.settings.macMicrophoneInputUID
                 }
+                self.builtInMacMicrophoneUID = inputs.first { builtInDeviceIDs.contains($0.id) }?.uid
                 self.macMicrophoneDevices = inputs
+                if let activeUID = self.activeMacMicrophoneUID,
+                   !inputs.contains(where: { $0.uid == activeUID }) {
+                    self.rearmMacMicrophoneAfterDeviceLoss = self.settings.automaticMacMicrophoneFallback
+                    self.macMicrophoneSession.stop(failure: .inputUnavailable)
+                    return
+                }
+                if self.settings.automaticMacMicrophoneFallback {
+                    self.reconcileAutomaticMacMicrophone()
+                    return
+                }
                 if self.settings.macMicrophoneInputUID.isEmpty, let defaultUID {
                     self.settings.macMicrophoneInputUID = defaultUID
                     AppLogger.shared.write(
@@ -3443,7 +3464,42 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     }
 
     var macMicrophoneSelectedDevice: AudioDeviceInfo? {
-        macMicrophoneDevices.first { $0.uid == settings.macMicrophoneInputUID }
+        let preferred = macMicrophoneDevices.first { $0.uid == settings.macMicrophoneInputUID }
+        guard settings.automaticMacMicrophoneFallback else { return preferred }
+        return MacMicrophoneDefaultInputPolicy.automaticFallback(
+            available: macMicrophoneDevices,
+            preferredUID: settings.macMicrophoneInputUID,
+            builtInUID: builtInMacMicrophoneUID
+        )
+    }
+
+    func setAutomaticMacMicrophoneFallback(_ enabled: Bool) {
+        settings.automaticMacMicrophoneFallback = enabled
+        if enabled {
+            if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
+                AVCaptureDevice.requestAccess(for: .audio) { [weak self] _ in
+                    DispatchQueue.main.async { self?.reconcileAutomaticMacMicrophone(explicitRequest: true) }
+                }
+            } else {
+                reconcileAutomaticMacMicrophone(explicitRequest: true)
+            }
+        } else if macMicrophoneSession.isEnabled {
+            macMicrophoneSession.toggle(from: .automaticFallback)
+        }
+    }
+
+    private func reconcileAutomaticMacMicrophone(explicitRequest: Bool = false) {
+        guard started, settings.automaticMacMicrophoneFallback,
+              !systemAudioSuspensionState.isSuspended, !macMicrophoneState.isActive else { return }
+        let readyRemote = skyworthRemoteConnected && skyworthUsesSelectedVirtualOutput && skyworthFnHoldConfigured
+        if readyRemote || !macMicrophoneSelectedDeviceIsReady {
+            if macMicrophoneSession.isEnabled { macMicrophoneSession.toggle(from: .automaticFallback) }
+            return
+        }
+        guard !macMicrophoneSession.isEnabled, !hasActiveVirtualAudioSource,
+              !isStreaming, !longRecordingRequested,
+              explicitRequest || AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else { return }
+        toggleMacMicrophone(from: .automaticFallback)
     }
 
     var macMicrophoneSelectedDeviceIsReady: Bool {
@@ -3455,6 +3511,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     func selectMacMicrophoneInput(_ uid: String) {
         guard settings.macMicrophoneInputUID != uid else { return }
         settings.macMicrophoneInputUID = uid
+        if settings.automaticMacMicrophoneFallback {
+            reconcileAutomaticMacMicrophone(explicitRequest: true)
+            return
+        }
         guard let device = macMicrophoneDevices.first(where: { $0.uid == uid }) else { return }
         // The Bluetooth route can be recreated while the picker is open.
         let currentDevice = CoreAudioDeviceCatalog.inputDevices().first(where: {
@@ -3510,9 +3570,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             guard let self, self.macMicrophoneSession.operationID == operation,
                   self.macMicrophoneState == .preparing else { return }
             guard granted else { completion(.permission); return }
-            guard self.macMicrophoneDevices.contains(where: {
-                $0.uid == self.settings.macMicrophoneInputUID
-            }) else {
+            guard self.macMicrophoneSelectedDeviceIsReady else {
                 completion(.inputUnavailable); return
             }
             let output = self.audioDevices.first { $0.uid == self.settings.selectedAudioDeviceUID }
@@ -3535,11 +3593,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     }
 
     private func startMacMicrophoneCapture(completion: @escaping (MacMicrophoneFailure?) -> Void) {
-        guard let input = macMicrophoneDevices.first(where: {
-            $0.uid == settings.macMicrophoneInputUID
-        }), !isStreaming, startPhoneVoice(source: .macMicrophone) == .started else {
+        guard let input = macMicrophoneSelectedDevice,
+              !isStreaming, startPhoneVoice(source: .macMicrophone) == .started else {
             completion(.inputUnavailable); return
         }
+        activeMacMicrophoneUID = input.uid
         let operation = macMicrophoneSession.operationID
         AppLogger.shared.write("MAC MICROPHONE operation_id=\(operation) phase=route_ready voice_operation_id=\(activeMobileVoiceOperationID ?? "none") mode=physical_voice_key voice_key_injection=none key_event_passthrough=true target_activation=none target_response=unknown")
         macMicrophoneCapture.start(input: input, operationID: operation,
@@ -3637,6 +3695,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             )
             return
         }
+        reconcileAutomaticMacMicrophone()
         resumeVirtualAudioOutputIfNeeded(reason: "system_\(event.rawValue)")
         if BluetoothWakeRecoveryPolicy.shouldForceReconnect(event: event, started: started) {
             recoverBluetoothVoiceLink(reason: "system_wake")
@@ -9945,6 +10004,8 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                         let completion = self.macMicrophoneDrainCompletion
                         self.macMicrophoneDrainCompletion = nil
                         completion?(outcome == .normal && keyReleased)
+                    } else if source == .skyworthRemote {
+                        self.reconcileAutomaticMacMicrophone()
                     }
                 case let .restart(restartSource):
                     self.cancelMobileVoiceNoAudioRecoveryTimer()

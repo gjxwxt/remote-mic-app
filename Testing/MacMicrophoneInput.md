@@ -93,6 +93,14 @@
 6. 检查系统默认输入、输出与第三方麦克风选择。仅当用户在选择器中选择设备时，允许改变系统默认输入；应用启动、自动默认选择和开始/停止本功能不得改变系统默认输入或输出。
 7. 使用内置扬声器及耳机各测一次，确认不回授、不重复识别。音量有声不等于完成，必须核对最终文字。
 
+## 创维自用版候选
+
+- 固定豆包输入为 MiRemoteV 2ch。关闭「自动使用备用麦克风」时，按原手动流程测试内置麦与耳机麦。
+- 开启自动模式，创维遥控器断开后按键盘 Fn 说一整句。验收以豆包保留首尾字为准。
+- 选择指定耳机。拔出后下一次使用内置麦。耳机重连后下一次重新使用耳机。收音时断开应结束当前会话。
+- 创维重新就绪时，从下一次语音回到遥控器。检查两条路径都只启动一个音源。
+- 内置麦录制后停止、启动失败或短按取消，都应正常收尾。以实际音频和进程状态验收。
+
 ## 日志与验证记录
 
 通过 App 的日志入口收集本次测试日志。保留 `MAC MICROPHONE`、`MAC MICROPHONE CAPTURE`、`MAC MICROPHONE KEY_MONITOR`、`MAC MICROPHONE SHORTCUT`、相关 `MOBILE VOICE` 和 `AUDIO` 事件。备用麦克风路径不应额外产生 `VOICE FN TAP` 或合成语音按键。应先看到 `MAC MICROPHONE KEY_MONITOR phase=started ... tap=hid_head`（或回退为 `tap=session_head`），随后 `phase=armed capture_running=false`、真实按键的 `phase=voice_key`、`MAC MICROPHONE CAPTURE phase=started`、首次有效 PCM 和正常排空终态。只有 `phase=armed` 而没有 `phase=voice_key` 时，不能判定 Fn 监听通过。按 operation_id 与 voice_operation_id 对齐请求、权限、开始、首 PCM、采集停止、输出排空和最终终态。不要在公开记录中附用户语音、文字、身份、路径或凭据。
