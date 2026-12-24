@@ -233,6 +233,17 @@ struct SkyworthButtonsMappingView: View {
                     }
                 }
 
+                if let selectedAppBundleID {
+                    Button(localization.text("skyworth.profile.browser_preset")) {
+                        model.applySkyworthBrowserPreset(to: selectedAppBundleID)
+                    }
+                    .compatibilityButtonStyle(.standard)
+                    .font(.system(size: 12))
+                    .fixedSize()
+                    .help(localization.text("skyworth.profile.browser_preset_help"))
+                    .disabled(!model.skyworthMappingConfig.canApplyBrowserPreset(to: selectedAppBundleID))
+                }
+
                 Menu {
                     let candidates = runningAppCandidates()
                     if !candidates.isEmpty {
@@ -435,10 +446,6 @@ struct SkyworthButtonsMappingView: View {
                         )
                         .frame(width: cardW)
                         .opacity(isDimmed ? 0.28 : 1.0)
-                        .position(
-                            x: placement.side == .left ? cardW / 2 : width - cardW / 2,
-                            y: SkyworthCanvasLayout.canvasHeight * placement.targetY
-                        )
                         .popover(
                             isPresented: Binding(
                                 get: { selectedButton == placement.button },
@@ -476,6 +483,10 @@ struct SkyworthButtonsMappingView: View {
                             )
                             .environmentObject(localization)
                         }
+                        .position(
+                            x: placement.side == .left ? cardW / 2 : width - cardW / 2,
+                            y: SkyworthCanvasLayout.canvasHeight * placement.targetY
+                        )
                     }
                 }
             }
@@ -1151,7 +1162,7 @@ private struct SkyworthButtonBindingEditor: View {
                     ForEach(SkyworthButtonMappingStore.presetGroups) { group in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(localization.text(group.titleKey))
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(.secondary)
                             LazyVGrid(
                                 columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)],
@@ -1164,7 +1175,7 @@ private struct SkyworthButtonBindingEditor: View {
                                         onSelect(.action(action), selectedGesture)
                                     } label: {
                                         Text(action.displayName(using: localization))
-                                            .font(.system(size: 11, weight: selected ? .semibold : .regular))
+                                            .font(.system(size: 12, weight: selected ? .semibold : .regular))
                                             .foregroundStyle(selected ? .white : .primary)
                                             .lineLimit(1)
                                             .frame(maxWidth: .infinity)
@@ -1174,8 +1185,10 @@ private struct SkyworthButtonBindingEditor: View {
                                                 RoundedRectangle(cornerRadius: 6)
                                                     .fill(selected ? Color.accentColor : Color.primary.opacity(0.06))
                                             )
+                                            .contentShape(.interaction, RoundedRectangle(cornerRadius: 6))
                                     }
                                     .buttonStyle(.plain)
+                                    .help(action.detailedDisplayName(using: localization))
                                 }
                             }
                         }

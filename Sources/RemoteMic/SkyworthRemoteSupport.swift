@@ -326,6 +326,32 @@ struct SkyworthMappingConfiguration: Codable, Equatable {
         }
     }
 
+    private static let browserPresetBindings: [(button: SkyworthButton, action: ButtonAction)] = [
+        (.left, .scrollLeft), (.right, .scrollRight), (.back, .browserBack),
+        (.home, .browserForward), (.menu, .browserReload),
+    ]
+
+    func canApplyBrowserPreset(to bundleIdentifier: String) -> Bool {
+        guard let profile = appProfiles.first(where: { $0.bundleIdentifier == bundleIdentifier }) else {
+            return false
+        }
+        return Self.browserPresetBindings.contains { profile.overrides[$0.button.rawValue] == nil }
+    }
+
+    mutating func applyBrowserPreset(to bundleIdentifier: String) -> Int {
+        guard let index = appProfiles.firstIndex(where: { $0.bundleIdentifier == bundleIdentifier }) else {
+            return 0
+        }
+        var applied = 0
+        for (button, action) in Self.browserPresetBindings where appProfiles[index].overrides[button.rawValue] == nil {
+            var gestures = globalGestures(for: button)
+            gestures.setBinding(.action(action), for: .singleClick)
+            appProfiles[index].overrides[button.rawValue] = gestures
+            applied += 1
+        }
+        return applied
+    }
+
     mutating func clearOverride(for button: SkyworthButton, appBundleID: String) {
         guard let index = appProfiles.firstIndex(where: { $0.bundleIdentifier == appBundleID }) else { return }
         appProfiles[index].overrides.removeValue(forKey: button.rawValue)
@@ -415,6 +441,11 @@ enum SkyworthButtonMappingStore {
                 .scrollUp, .scrollDown, .pageUp, .pageDown,
                 .scrollToTop, .scrollToBottom, .contextMenu,
             ]
+        ),
+        SkyworthActionPresetGroup(
+            id: "browser",
+            titleKey: ButtonActionCategory.browser.localizationKey,
+            actions: ButtonAction.allCases.filter { $0.category == .browser }
         ),
         SkyworthActionPresetGroup(
             id: "media",

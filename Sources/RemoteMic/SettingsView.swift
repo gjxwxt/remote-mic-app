@@ -442,6 +442,7 @@ private enum MappingActionFilter: String, CaseIterable, Identifiable {
     /// 按住和按键速度不是动作分类：它们各自渲染一整块设置面板，
     /// 因此不参与 `includes(_:)` 的候选过滤。
     case basicKeys
+    case browser
     case customShortcuts
     case systemAndMedia
     case custom
@@ -457,6 +458,7 @@ private enum MappingActionFilter: String, CaseIterable, Identifiable {
     init(category: ButtonActionCategory) {
         switch category {
         case .basicKeys: self = .basicKeys
+        case .browser: self = .browser
         case .customShortcuts: self = .customShortcuts
         case .systemAndMedia: self = .systemAndMedia
         case .custom: self = .custom
@@ -469,7 +471,7 @@ private enum MappingActionFilter: String, CaseIterable, Identifiable {
     /// 公开构建没有注入 Macro Package：此时不显示「组合动作」胶囊，
     /// 而不是让用户点进一个空分类。
     static func visibleCases(macroFeatureVisible: Bool) -> [Self] {
-        var cases: [Self] = [.all, .basicKeys, .customShortcuts, .systemAndMedia, .custom]
+        var cases: [Self] = [.all, .basicKeys, .browser, .customShortcuts, .systemAndMedia, .custom]
         if macroFeatureVisible {
             cases.append(.combinations)
         }
@@ -483,6 +485,7 @@ private enum MappingActionFilter: String, CaseIterable, Identifiable {
         switch self {
         case .all: return "button_mapping.action_filter.all"
         case .basicKeys: return "button_mapping.action_filter.basic_keys"
+        case .browser: return ButtonActionCategory.browser.localizationKey
         case .customShortcuts: return "button_mapping.action_filter.custom_shortcuts"
         case .systemAndMedia: return "button_mapping.action_filter.system_and_media"
         case .custom: return "button_mapping.action_filter.custom"
@@ -503,6 +506,8 @@ private enum MappingActionFilter: String, CaseIterable, Identifiable {
             return false
         case .basicKeys:
             return category == .basicKeys
+        case .browser:
+            return category == .browser
         case .customShortcuts:
             return category == .customShortcuts
         case .systemAndMedia:

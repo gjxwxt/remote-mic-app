@@ -1677,8 +1677,8 @@ struct SettingsPageRegressionTests {
         #expect(source.contains("connection.voice_fn_tap.hint_short"))
         #expect(source.contains("ButtonActionCategory.allCases"))
         #expect(source.contains("MappingActionFilter.visibleCases"))
-        // 自定义按键紧接基础按键，按键速度排在最后。
-        #expect(source.contains("[.all, .basicKeys, .customShortcuts, .systemAndMedia, .custom]"))
+        // 浏览器与自定义快捷键紧接基础按键，按键速度排在最后。
+        #expect(source.contains("[.all, .basicKeys, .browser, .customShortcuts, .systemAndMedia, .custom]"))
         #expect(source.contains("cases.append(.combinations)"))
         #expect(source.contains("mappingActionFilter = .customShortcuts"))
         #expect(source.contains("if category == .customShortcuts,"))

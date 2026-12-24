@@ -897,6 +897,7 @@ enum AccessibilityFocusPreset {
 
 enum ButtonActionCategory: String, CaseIterable, Identifiable {
     case basicKeys
+    case browser
     case customShortcuts
     case systemAndMedia
     case custom
@@ -911,6 +912,7 @@ enum ButtonActionCategory: String, CaseIterable, Identifiable {
     var localizationKey: String {
         switch self {
         case .basicKeys: return "button_mapping.action_group.basic_keys"
+        case .browser: return "button_mapping.action_group.browser"
         case .customShortcuts: return "action.custom_shortcut"
         case .systemAndMedia: return "button_mapping.action_group.system_and_media"
         case .custom: return "button_mapping.action_group.custom"
@@ -956,6 +958,11 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
     case arrowRight
     case scrollUp
     case scrollDown
+    case scrollLeft
+    case scrollRight
+    case browserBack
+    case browserForward
+    case browserReload
     case pageUp
     case pageDown
     case pageUpHalf
@@ -1039,6 +1046,11 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
         case .arrowRight: return localization.text("action.arrow_right")
         case .scrollUp: return localization.text("action.scroll_up")
         case .scrollDown: return localization.text("action.scroll_down")
+        case .scrollLeft: return localization.text("action.scroll_left")
+        case .scrollRight: return localization.text("action.scroll_right")
+        case .browserBack: return localization.text("action.browser_back")
+        case .browserForward: return localization.text("action.browser_forward")
+        case .browserReload: return localization.text("action.browser_reload")
         case .pageUp: return localization.text("action.page_up")
         case .pageDown: return localization.text("action.page_down")
         case .pageUpHalf: return localization.text("action.page_up_half")
@@ -1102,6 +1114,19 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
             return displayName(using: localization)
         }
         return compactShortcut?.detailedDisplayName(using: localization) ?? displayName(using: localization)
+    }
+
+    var browserShortcut: CustomKeyboardShortcut? {
+        switch self {
+        case .browserBack:
+            return CustomKeyboardShortcut(keyCode: 33, modifierFlags: .command, keyLabel: "[")
+        case .browserForward:
+            return CustomKeyboardShortcut(keyCode: 30, modifierFlags: .command, keyLabel: "]")
+        case .browserReload:
+            return CustomKeyboardShortcut(keyCode: 15, modifierFlags: .command, keyLabel: "R")
+        default:
+            return nil
+        }
     }
 
     private var compactShortcut: CustomKeyboardShortcut? {
@@ -1202,7 +1227,7 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
                 keyLabel: "3"
             )
         default:
-            return nil
+            return browserShortcut
         }
     }
 
@@ -1239,6 +1264,8 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
              .pageUp, .pageDown, .pageUpHalf, .pageDownHalf,
              .scrollToTop, .scrollToBottom, .deleteBackward:
             return .basicKeys
+        case .scrollLeft, .scrollRight, .browserBack, .browserForward, .browserReload:
+            return .browser
         case .showDesktop, .contextMenu, .appSwitcher, .missionControl, .applicationWindows,
              .spaceLeft, .spaceRight, .lockScreen, .screenshot,
              .volumeUp, .volumeDown, .volumeMute,
@@ -1291,6 +1318,9 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
             .commandPreviousTab,
             .commandNextTab,
             .commandNextWindow,
+            .browserBack,
+            .browserForward,
+            .browserReload,
             // ⌘H / ⌘N 与系统手势同属"一次操作一个结果"：连发只会把窗口反复隐藏，
             // 或在调度中心/桌面空间之间飞速来回切。
             .commandHide,

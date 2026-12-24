@@ -21,7 +21,7 @@ enum KeyboardInjector {
     typealias CmuxCommandRunner = (URL, [String], TimeInterval) -> CmuxCommandResult
     typealias KeyPoster = (CGKeyCode, CGEventFlags) -> Void
     typealias KeyStatePoster = (CGKeyCode, Bool, CGEventFlags) -> Bool
-    typealias ScrollPoster = (Int32) -> Void
+    typealias ScrollPoster = (_ verticalLines: Int32, _ horizontalLines: Int32) -> Bool
     typealias SystemKeyPoster = (Int32) -> Void
 
     /// Dock 进程当前拥有的窗口数量。
@@ -593,7 +593,7 @@ enum KeyboardInjector {
         accessibilityTrusted: () -> Bool = { isAccessibilityTrusted },
         keyPoster: KeyPoster = { postKey(code: $0, flags: $1) },
         keyStatePoster: KeyStatePoster = postKeyState,
-        scrollPoster: ScrollPoster = { postScrollWheel(lines: $0) },
+        scrollPoster: ScrollPoster = postScrollWheel,
         scrollPagePoster: (ScrollPageDirection, ScrollPageStep) -> ScrollPageOutcome = defaultScrollPagePoster,
         scrollEdgePoster: (ScrollEdge) -> ScrollPageOutcome = defaultScrollEdgePoster,
         systemKeyPoster: SystemKeyPoster = postSystemKey,
@@ -731,9 +731,22 @@ enum KeyboardInjector {
         case .arrowRight:
             keyPoster(124, [])
         case .scrollUp:
-            scrollPoster(scrollLineCount)
+            return scrollPoster(scrollLineCount, 0)
         case .scrollDown:
-            scrollPoster(-scrollLineCount)
+            return scrollPoster(-scrollLineCount, 0)
+        case .scrollLeft:
+            return scrollPoster(0, scrollLineCount)
+        case .scrollRight:
+            return scrollPoster(0, -scrollLineCount)
+        case .browserBack, .browserForward, .browserReload:
+            guard let shortcut = action.browserShortcut else { return false }
+            return ShortcutEventSequence.send(
+                keyCode: CGKeyCode(shortcut.keyCode),
+                modifiers: shortcut.cgEventFlags,
+                hardwareFlags: shortcutHardwareFlags,
+                eventPoster: shortcutEventPoster,
+                logger: logger
+            )
         case .pageUp:
             return scrollPagePoster(.up, .full).wasHandled
         case .pageDown:
@@ -2914,23 +2927,27 @@ enum KeyboardInjector {
 
     /// Positive `lines` scrolls the content toward the beginning of the
     /// conversation, so the up key shows earlier messages.
-    private static func postScrollWheel(lines: Int32) {
+    private static func postScrollWheel(verticalLines: Int32, horizontalLines: Int32) -> Bool {
         guard let source = CGEventSource(stateID: .hidSystemState),
               let event = CGEvent(
                   scrollWheelEvent2Source: source,
                   units: .line,
-                  wheelCount: 1,
-                  wheel1: lines,
-                  wheel2: 0,
+                  wheelCount: horizontalLines == 0 ? 1 : 2,
+                  wheel1: verticalLines,
+                  wheel2: horizontalLines,
                   wheel3: 0
               )
-        else { return }
-        event.location = scrollTargetLocation(
-            windowFrame: frontmostWindowFrame(),
-            mouseLocation: currentMouseLocation()
-        )
+        else { return false }
+        let windowFrame = frontmostWindowFrame()
+        let mouseLocation = currentMouseLocation()
+        // A wide table or carousel may be nested inside the page.
+        if horizontalLines != 0, windowFrame?.contains(mouseLocation) == true {
+            event.location = mouseLocation
+        } else {
+            event.location = scrollTargetLocation(windowFrame: windowFrame, mouseLocation: mouseLocation)
+        }
         event.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
-        event.post(tap: .cghidEventTap)
+        return ShortcutEventSequence.post(event)
     }
 
     private static func postSystemKey(type: Int32) {

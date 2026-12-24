@@ -354,7 +354,7 @@ struct RemoteButtonsTests {
         #expect(ButtonAction.nextCommandRight.category == .systemAndMedia)
         // 自定义快捷键拥有紧接基础按键的独立分类。
         #expect(ButtonAction.customShortcut.category == .customShortcuts)
-        #expect(Array(ButtonActionCategory.allCases.prefix(2)) == [.basicKeys, .customShortcuts])
+        #expect(Array(ButtonActionCategory.allCases.prefix(3)) == [.basicKeys, .browser, .customShortcuts])
         #expect(ButtonAction.focusInput.category == .custom)
         // 组合动作是独立分类，和「常用语」同级。
         #expect(ButtonAction.combinationAction.category == .combinations)
@@ -574,36 +574,104 @@ struct RemoteButtonsTests {
     }
 
     @Test func scrollActionsPostLineWheelTicksInsteadOfArrowKeys() {
-        var scrolled: [Int32] = []
-        var posted: [(CGKeyCode, CGEventFlags)] = []
+        let lines = KeyboardInjector.scrollLineCount
+        let cases: [(ButtonAction, Int32, Int32)] = [
+            (.scrollUp, lines, 0), (.scrollDown, -lines, 0),
+            (.scrollLeft, 0, lines), (.scrollRight, 0, -lines),
+        ]
 
-        #expect(KeyboardInjector.send(
-            .scrollUp,
-            accessibilityTrusted: { true },
-            keyPoster: { posted.append(($0, $1)) },
-            scrollPoster: { scrolled.append($0) }
-        ))
-        // 按上键看到更早的消息：正的行数把内容滚回对话开头。
-        #expect(scrolled == [KeyboardInjector.scrollLineCount])
-        #expect(posted.isEmpty)
-
-        scrolled.removeAll()
-        #expect(KeyboardInjector.send(
-            .scrollDown,
-            accessibilityTrusted: { true },
-            keyPoster: { posted.append(($0, $1)) },
-            scrollPoster: { scrolled.append($0) }
-        ))
-        #expect(scrolled == [-KeyboardInjector.scrollLineCount])
-        #expect(posted.isEmpty)
-
-        scrolled.removeAll()
+        for (action, expectedVertical, expectedHorizontal) in cases {
+            var submissions: [(vertical: Int32, horizontal: Int32)] = []
+            let handled = KeyboardInjector.send(
+                action,
+                accessibilityTrusted: { true },
+                keyPoster: { _, _ in Issue.record("Scroll must not send arrow keys") },
+                scrollPoster: { vertical, horizontal in
+                    submissions.append((vertical, horizontal))
+                    return true
+                }
+            )
+            #expect(handled)
+            #expect(submissions.count == 1)
+            #expect(submissions.first?.vertical == expectedVertical)
+            #expect(submissions.first?.horizontal == expectedHorizontal)
+            #expect(action.allowsRepeat)
+        }
         #expect(!KeyboardInjector.send(
-            .scrollUp,
+            .scrollLeft,
             accessibilityTrusted: { false },
-            scrollPoster: { scrolled.append($0) }
+            scrollPoster: { _, _ in
+                Issue.record("Scroll must not post without permission")
+                return true
+            }
         ))
-        #expect(scrolled.isEmpty)
+        #expect(!KeyboardInjector.send(
+            .scrollRight,
+            accessibilityTrusted: { true },
+            scrollPoster: { _, _ in false }
+        ))
+    }
+
+    @Test func browserActionsAreAvailableInBothPickersAndRoundTrip() throws {
+        let expected: [ButtonAction] = [.scrollLeft, .scrollRight, .browserBack, .browserForward, .browserReload]
+        let actions = ButtonAction.pickerActions(
+            installedBundleIdentifiers: [],
+            current: .disabled,
+            experimentalContinuousRecordingEnabled: false
+        ).filter { $0.category == .browser }
+        #expect(actions == expected)
+        #expect(SkyworthButtonMappingStore.presetGroups.first { $0.id == "browser" }?.actions == expected)
+
+        for action in expected {
+            let data = try JSONEncoder().encode(SkyworthButtonBinding.action(action))
+            #expect(try JSONDecoder().decode(SkyworthButtonBinding.self, from: data) == .action(action))
+        }
+    }
+
+    @Test func skyworthBrowserPresetPreservesExistingOverridesAndOtherApps() {
+        let edge = "com.microsoft.edgemac"
+        let safari = "com.apple.Safari"
+        let existing = SkyworthButtonGestures(singleClick: .action(.commandCopy))
+        var mapping = SkyworthMappingConfiguration(
+            appProfiles: [
+                SkyworthAppProfile(bundleIdentifier: edge, displayName: "Edge", overrides: ["back": existing]),
+                SkyworthAppProfile(bundleIdentifier: safari, displayName: "Safari"),
+            ]
+        )
+        mapping.setBinding(.action(.commandUndo), for: .left, gesture: .longPress, appBundleID: nil)
+        let original = mapping
+
+        #expect(mapping.canApplyBrowserPreset(to: edge))
+        #expect(mapping.applyBrowserPreset(to: "missing") == 0)
+        #expect(mapping.applyBrowserPreset(to: edge) == 4)
+        #expect(mapping.applyBrowserPreset(to: edge) == 0)
+        #expect(!mapping.canApplyBrowserPreset(to: edge))
+        #expect(mapping.global == original.global)
+        #expect(mapping.appProfiles.last == original.appProfiles.last)
+        #expect(mapping.resolvedGestures(for: .back, frontmostBundleID: edge) == existing)
+        #expect(mapping.resolvedGestures(for: .left, frontmostBundleID: edge).longPress == .action(.commandUndo))
+        #expect(mapping.resolvedGestures(for: .left, frontmostBundleID: edge).singleClick == .action(.scrollLeft))
+        #expect(mapping.resolvedGestures(for: .right, frontmostBundleID: edge).singleClick == .action(.scrollRight))
+        #expect(mapping.resolvedGestures(for: .home, frontmostBundleID: edge).singleClick == .action(.browserForward))
+        #expect(mapping.resolvedGestures(for: .menu, frontmostBundleID: edge).singleClick == .action(.browserReload))
+    }
+
+    @Test func browserNavigationSubmitsNonRepeatingCommandShortcuts() {
+        let cases: [(ButtonAction, Int64)] = [(.browserBack, 33), (.browserForward, 30), (.browserReload, 15)]
+        for (action, keyCode) in cases {
+            var events: [CGEvent] = []
+            #expect(KeyboardInjector.send(
+                action,
+                accessibilityTrusted: { true },
+                shortcutEventPoster: { events.append($0); return true },
+                shortcutHardwareFlags: { [] },
+                logger: { _ in }
+            ))
+            let primaryEvents = events.filter { $0.getIntegerValueField(.keyboardEventKeycode) == keyCode }
+            #expect(primaryEvents.map(\.type) == [.keyDown, .keyUp])
+            #expect(primaryEvents.allSatisfy { $0.flags.contains(.maskCommand) && !$0.flags.contains(.maskShift) })
+            #expect(!action.allowsRepeat)
+        }
     }
 
     @Test func pageActionsPassFullAndHalfSteps() {

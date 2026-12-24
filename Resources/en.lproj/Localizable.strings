@@ -201,6 +201,11 @@
 "action.arrow_right" = "→";
 "action.scroll_up" = "Scroll Up";
 "action.scroll_down" = "Scroll Down";
+"action.scroll_left" = "Scroll Left";
+"action.scroll_right" = "Scroll Right";
+"action.browser_back" = "Page Back";
+"action.browser_forward" = "Page Forward";
+"action.browser_reload" = "Reload Page";
 "action.page_up" = "Page Up";
 "action.page_down" = "Page Down";
 "action.page_up_half" = "Half Page Up";
@@ -281,6 +286,7 @@
 "button_mapping.action_filter.hold" = "Hold";
 "button_mapping.action_filter.button_speed" = "Speed";
 "button_mapping.action_group.basic_keys" = "Basic Keys";
+"button_mapping.action_group.browser" = "Browser";
 "button_mapping.action_group.system_and_media" = "System & Media";
 "button_mapping.action_group.custom" = "Input Focus";
 "button_mapping.action_group.applications" = "Open an App";
@@ -1408,6 +1414,8 @@
 "audio.mac_microphone.current" = "Current input:";
 "audio.mac_microphone.current.remote" = "Device microphone";
 "audio.mac_microphone.fallback" = "Fallback microphone";
+"audio.mac_microphone.automatic_fallback" = "Use backup microphone automatically";
+"audio.mac_microphone.automatic_fallback_help" = "When the Skyworth remote is unavailable, use the selected microphone with the keyboard voice key. If it disconnects, use the built-in microphone for the next utterance.";
 "audio.mac_microphone.fallback_help" = "Talk into the selected microphone when the device isn't in use; selecting one switches the macOS input device; device audio is unaffected.";
 "audio.mac_microphone.start" = "Speak with %@";
 "audio.mac_microphone.stop" = "Stop using %@";

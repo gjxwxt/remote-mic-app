@@ -900,6 +900,13 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         SkyworthButtonMappingStore.saveConfiguration(skyworthMappingConfig)
     }
 
+    func applySkyworthBrowserPreset(to bundleIdentifier: String) {
+        let applied = skyworthMappingConfig.applyBrowserPreset(to: bundleIdentifier)
+        guard applied > 0 else { return }
+        SkyworthButtonMappingStore.saveConfiguration(skyworthMappingConfig)
+        AppLogger.shared.write("SKYWORTH MAPPING action=apply_browser_preset phase=completed applied=\(applied)")
+    }
+
     private func startObservingFrontmostAppForSkyworthIfNeeded() {
         guard skyworthWorkspaceObserver == nil else { return }
         frontmostAppBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
@@ -951,11 +958,24 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             _ = performInternalAction(configured.action, source: "skyworth:\(button.rawValue):\(gesture.rawValue)")
             return
         }
+        let browserAction = configured.action.category == .browser
+        let operationID = browserAction ? UUID().uuidString : ""
+        let logPrefix = "SKYWORTH ACTION operation_id=\(operationID) button=\(button.rawValue) " +
+            "gesture=\(gesture.rawValue) action=\(configured.action.rawValue)"
+        if browserAction { AppLogger.shared.write("\(logPrefix) phase=requested") }
         guard KeyboardInjector.isAccessibilityTrusted else {
+            if browserAction {
+                AppLogger.shared.write("\(logPrefix) phase=completed result=blocked reason=accessibility_required")
+            }
             _ = KeyboardInjector.requestAccessibilityAccess()
             return
         }
-        _ = performExternalConfiguredAction(configured)
+        let submitted = performExternalConfiguredAction(configured)
+        if browserAction {
+            AppLogger.shared.write(
+                "\(logPrefix) phase=completed result=\(submitted ? "submitted" : "failed") user_visible_result=unknown"
+            )
+        }
     }
 
     private func handleSkyworthAppSwitcherButtonPress(_ button: SkyworthButton) -> Bool {

@@ -201,6 +201,11 @@
 "action.arrow_right" = "→";
 "action.scroll_up" = "向上滚动";
 "action.scroll_down" = "向下滚动";
+"action.scroll_left" = "向左滚动";
+"action.scroll_right" = "向右滚动";
+"action.browser_back" = "网页后退";
+"action.browser_forward" = "网页前进";
+"action.browser_reload" = "刷新网页";
 "action.page_up" = "向上翻页";
 "action.page_down" = "向下翻页";
 "action.page_up_half" = "向上翻半页";
@@ -281,6 +286,7 @@
 "button_mapping.action_filter.hold" = "按住";
 "button_mapping.action_filter.button_speed" = "按键速度";
 "button_mapping.action_group.basic_keys" = "基础按键";
+"button_mapping.action_group.browser" = "浏览器";
 "button_mapping.action_group.system_and_media" = "系统与媒体";
 "button_mapping.action_group.custom" = "输入框";
 "button_mapping.action_group.applications" = "打开 App";
@@ -1407,6 +1413,8 @@
 "audio.mac_microphone.current" = "当前收音：";
 "audio.mac_microphone.current.remote" = "设备麦克风";
 "audio.mac_microphone.fallback" = "备用麦克风";
+"audio.mac_microphone.automatic_fallback" = "自动使用备用麦克风";
+"audio.mac_microphone.automatic_fallback_help" = "创维遥控器不可用时，按键盘语音键使用选定的麦克风。选定设备断开时，下一句改用内置麦克风。";
 "audio.mac_microphone.fallback_help" = "不使用设备时，可直接对所选麦克风说话；选择后会切换 macOS 输入设备；设备收音与此设置无关。";
 "audio.mac_microphone.start" = "用%@说话";
 "audio.mac_microphone.stop" = "停用%@说话";
